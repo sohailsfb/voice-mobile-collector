@@ -884,11 +884,16 @@
         // Web Speech result indexes restart with every Recognition instance.
         sessionFinalCursor: 0,
         ignoredResultIndexes: new Set(),
+        processedResultIndexes: new Set(),
+        pendingSessionResults: new Map(),
         activeInterimIndexes: [],
         pendingRepeat: 1,
         listening: false,
         userStopped: true,
         recognition: null,
+        recognitionSessionId: 0,
+        restartTimer: null,
+        interimCommitTimer: null,
         soundEnabled: true,
         audioCtx: null,
         lastSavedNumber: '',
@@ -961,8 +966,11 @@
         return str.replace(/[०-९]/g, ch => DEVANAGARI_DIGITS[ch] || ch);
       }
 
-      const DOUBLE_WORDS = new Set(['double', 'doble', 'dabal', 'डबल', 'दबल']);
-      const TRIPLE_WORDS = new Set(['triple', 'tripple', 'tripal', 'treple', 'ट्रिपल', 'त्रिपल']);
+      // Include common Chrome speech-to-text spellings and Hindi variants.
+      const DOUBLE_WORDS = new Set(['double', 'dubble', 'doble', 'dabal', 'dubl', 'twice', 'डबल', 'दबल']);
+      const TRIPLE_WORDS = new Set(['triple', 'tripple', 'tripal', 'treple', 'tripl', 'tripel', 'triplee', 'thrice', 'threefold', 'ट्रिपल', 'त्रिपल']);
+      const INTERIM_AUTO_SAVE_DELAY_MS = 1000;
+      const RECOGNITION_RESTART_DELAY_MS = 250;
 
       // Parse digit-by-digit. The caller owns repeat state so interim previews
       // can use a copy without mutating the confirmed parser state.
@@ -989,7 +997,6 @@
             repeat = 3;
             continue;
           }
-
           let digit = Object.prototype.hasOwnProperty.call(WORD_TO_DIGIT, token)
             ? WORD_TO_DIGIT[token]
             : (/^\d+$/.test(token) ? token : '');
@@ -997,13 +1004,41 @@
           if (digit) {
             // Double/Triple applies to the next spoken digit token. A multi-digit
             // numeric token is already explicit and is not repeated as a block.
-            result += repeat > 1 && digit.length === 1 ? digit.repeat(repeat) : digit;            repeat = 1;
+            result += repeat > 1 && digit.length === 1 ? digit.repeat(repeat) : digit;
+            repeat = 1;
           } else {
             // Unknown words break a pending multiplier, avoiding accidental carry.
             repeat = 1;
           }
         }
         return { digits: result, trailingRepeat: repeat };
+      }
+
+      // Chrome can return several speech hypotheses. Prefer the transcript that
+      // yields the clearest digit sequence, especially when it hears Triple/Double.
+      function chooseBestSpeechTranscript(alternatives, initialRepeat = 1) {
+        if (!Array.isArray(alternatives) || alternatives.length === 0) return '';
+        let bestText = '';
+        let bestScore = -Infinity;
+        for (const alternative of alternatives) {
+          const text = alternative && typeof alternative.transcript === 'string'
+            ? alternative.transcript.trim()
+            : '';
+          if (!text) continue;
+          const parsed = extractSpokenDigits(text, initialRepeat);
+          const digitCount = parsed.digits.length;
+          let score = Math.min(digitCount, 10) * 12 - Math.max(0, digitCount - 10) * 9;
+          const lower = text.toLowerCase();
+          if (Array.from(DOUBLE_WORDS).some(word => lower.includes(word)) && digitCount >= 2) score += 9;
+          if (Array.from(TRIPLE_WORDS).some(word => lower.includes(word)) && digitCount >= 3) score += 14;
+          if (parsed.trailingRepeat > 1) score += 2;
+          if (Number.isFinite(alternative.confidence)) score += alternative.confidence;
+          if (score > bestScore) {
+            bestScore = score;
+            bestText = text;
+          }
+        }
+        return bestText;
       }
 
       function detectVoiceCommand(text) {
@@ -1260,21 +1295,49 @@
         }
       }
 
-      function resetCurrentInput(discardActiveInterim = false) {
-        if (discardActiveInterim && state.activeInterimIndexes.length) {
-          for (const index of state.activeInterimIndexes) {
-            state.ignoredResultIndexes.add(index);
-          }
-          // Skip those provisional results even if Chrome never finalizes them.
-          state.sessionFinalCursor = Math.max(
-            state.sessionFinalCursor,
-            Math.max(...state.activeInterimIndexes) + 1
-          );
+      function clearInterimCommitTimer() {
+        if (state.interimCommitTimer) {
+          clearTimeout(state.interimCommitTimer);
+          state.interimCommitTimer = null;
+        }
+      }
+
+      function clearRestartTimer() {
+        if (state.restartTimer) {
+          clearTimeout(state.restartTimer);
+          state.restartTimer = null;
+        }
+      }
+
+      // Discard all results that are still provisional in the current Chrome
+      // recognition session. Mark their indexes consumed so a later final update
+      // cannot resurrect digits after Clear or after a stable preview was saved.
+      function discardPendingSpeechResults() {
+        clearInterimCommitTimer();
+        let highestIndex = -1;
+        for (const index of state.pendingSessionResults.keys()) {
+          highestIndex = Math.max(highestIndex, index);
+          state.ignoredResultIndexes.add(index);
+          state.processedResultIndexes.add(index);
+        }
+        state.pendingSessionResults.clear();
+        if (highestIndex >= state.sessionFinalCursor) {
+          state.sessionFinalCursor = highestIndex + 1;
+        }
+        state.activeInterimIndexes = [];
+        state.interimDigits = '';
+      }
+
+      function resetCurrentInput(discardActiveInterim = true) {
+        if (discardActiveInterim) {
+          discardPendingSpeechResults();
+        } else {
+          clearInterimCommitTimer();
+          state.activeInterimIndexes = [];
+          state.interimDigits = '';
         }
         state.currentDigits = '';
-        state.interimDigits = '';
         state.pendingRepeat = 1;
-        state.activeInterimIndexes = [];
         renderDigits();
       }
 
@@ -1299,7 +1362,7 @@
       function processFinalTranscript(fullText) {
         const command = detectVoiceCommand(fullText);
         if (command === 'clear') {
-          resetCurrentInput(false);
+          resetCurrentInput(true);
           playTone('error');
           setFeedback('Voice command "Clear": current input and Double/Triple modifier cleared.', 'warn');
           return;
@@ -1315,15 +1378,62 @@
 
         const candidate = state.currentDigits + parsed.digits;
         if (candidate.length === 10) {
+          clearInterimCommitTimer();
           commitTenDigitCandidate(candidate);
           state.pendingRepeat = 1;
         } else if (candidate.length > 10) {
           playTone('error');
           setFeedback(`More than 10 confirmed digits detected (${candidate.length}: ${candidate}). Not saved. Clear the input and speak one 10-digit number.`, 'error');
-          resetCurrentInput(false);
+          resetCurrentInput(true);
         } else {
           state.currentDigits = candidate;
         }
+      }
+
+      // Chrome may leave the most recent phrase as an interim result when a
+      // continuous recognition session ends. Finalize those last segments once
+      // before restarting so fast, single-by-single dictation is not lost.
+      function finalizePendingSpeechResults() {
+        clearInterimCommitTimer();
+        const pending = Array.from(state.pendingSessionResults.entries())
+          .sort((a, b) => a[0] - b[0]);
+        let highestIndex = -1;
+        for (const [index, item] of pending) {
+          highestIndex = Math.max(highestIndex, index);
+          if (state.ignoredResultIndexes.has(index) || state.processedResultIndexes.has(index)) continue;
+          state.processedResultIndexes.add(index);
+          const transcript = item ? chooseBestSpeechTranscript(item.alternatives, state.pendingRepeat) : '';
+          if (transcript) processFinalTranscript(transcript);
+        }
+        state.pendingSessionResults.clear();
+        if (highestIndex >= state.sessionFinalCursor) {
+          state.sessionFinalCursor = highestIndex + 1;
+        }
+        state.activeInterimIndexes = [];
+        state.interimDigits = '';
+        renderDigits();
+      }
+
+      function scheduleStableInterimCommit(sessionId) {
+        clearInterimCommitTimer();
+        const candidate = state.currentDigits + state.interimDigits;
+        if (candidate.length !== 10 || !isValidIndianMobile(candidate)) return;
+
+        state.interimCommitTimer = setTimeout(() => {
+          state.interimCommitTimer = null;
+          if (state.userStopped || sessionId !== state.recognitionSessionId) return;
+          const latestCandidate = state.currentDigits + state.interimDigits;
+          if (latestCandidate !== candidate || latestCandidate.length !== 10) return;
+
+          // The same 10-digit live preview stayed unchanged for one second.
+          // Consume those interim result indexes before saving so Chrome's later
+          // final version of the same phrase cannot append the digits twice.
+          discardPendingSpeechResults();
+          state.pendingRepeat = 1;
+          commitTenDigitCandidate(candidate);
+          state.pendingRepeat = 1;
+          el.transcriptLine.textContent = 'Stable 10-digit speech captured. Ready for the next number.';
+        }, INTERIM_AUTO_SAVE_DELAY_MS);
       }
 
       function startListening() {
@@ -1337,12 +1447,14 @@
           return;
         }
 
+        clearRestartTimer();
         state.userStopped = false;
         createAndStartRecognition();
       }
 
       function createAndStartRecognition() {
         if (state.userStopped) return;
+        clearRestartTimer();
         try {
           if (state.recognition) {
             state.recognition.onresult = null;
@@ -1351,66 +1463,91 @@
             try { state.recognition.abort(); } catch (e) {}
           }
 
-          // A new SpeechRecognition object starts its own result indexes at zero.
-          // Keep confirmed digits and pending Double/Triple state across restarts.
+          // Do not discard confirmed digits or the pending Triple/Double modifier.
+          // The old session's interim text is flushed by onend before this restart.
+          clearInterimCommitTimer();
           state.sessionFinalCursor = 0;
           state.ignoredResultIndexes = new Set();
+          state.processedResultIndexes = new Set();
+          state.pendingSessionResults = new Map();
           state.activeInterimIndexes = [];
           state.interimDigits = '';
+          const sessionId = ++state.recognitionSessionId;
           renderDigits();
 
           const recognition = new SpeechRecognitionAPI();
           recognition.lang = el.langSelect.value;
           recognition.continuous = true;
           recognition.interimResults = true;
-          recognition.maxAlternatives = 1;
+          recognition.maxAlternatives = 3;
 
           recognition.onstart = () => {
+            if (sessionId !== state.recognitionSessionId || state.userStopped) return;
             updateListeningUI(true);
             if (!state.currentDigits) {
-              setFeedback('Live listening... Speak digits at your normal speed.', '');
+              setFeedback('Listening continuously. Speak digits one by one; no need to pause after each digit.', '');
             }
           };
 
           recognition.onresult = (event) => {
+            if (sessionId !== state.recognitionSessionId || state.userStopped) return;
             const results = event.results || [];
 
-            // Final results are immutable. Process each final result exactly once,
-            // in order. Interim results are preview-only and are never saved.
-            while (state.sessionFinalCursor < results.length && results[state.sessionFinalCursor].isFinal) {
-              const index = state.sessionFinalCursor;
-              const result = results[index];
-              state.sessionFinalCursor += 1;
-
-              if (state.ignoredResultIndexes.has(index)) {
-                state.ignoredResultIndexes.delete(index);
-                continue;
+            // Snapshot every unconsumed result; Chrome may revise the same interim
+            // result several times before marking it final.
+            for (let i = state.sessionFinalCursor; i < results.length; i++) {
+              if (state.ignoredResultIndexes.has(i) || state.processedResultIndexes.has(i)) continue;
+              const result = results[i];
+              const alternatives = [];
+              if (result && typeof result.length === 'number') {
+                for (let a = 0; a < result.length; a++) {
+                  const alternative = result[a];
+                  if (alternative && typeof alternative.transcript === 'string') {
+                    alternatives.push({
+                      transcript: alternative.transcript,
+                      confidence: Number(alternative.confidence)
+                    });
+                  }
+                }
               }
-
-              const transcript = result[0] && result[0].transcript ? result[0].transcript : '';
-              if (transcript.trim()) processFinalTranscript(transcript);
+              state.pendingSessionResults.set(i, {
+                alternatives,
+                isFinal: !!(result && result.isFinal)
+              });
             }
 
-            // Rebuild the live preview from unfinalized result segments using a
-            // COPY of pendingRepeat. This keeps "triple" alive across interim
-            // segments without consuming or committing any provisional digits.
+            // Only process contiguous final segments, in their original order.
+            while (true) {
+              const item = state.pendingSessionResults.get(state.sessionFinalCursor);
+              if (!item || !item.isFinal) break;
+              const index = state.sessionFinalCursor;
+              state.pendingSessionResults.delete(index);
+              state.processedResultIndexes.add(index);
+              state.sessionFinalCursor += 1;
+              if (!state.ignoredResultIndexes.has(index)) {
+                const transcript = chooseBestSpeechTranscript(item.alternatives, state.pendingRepeat);
+                if (transcript) processFinalTranscript(transcript);
+              }
+            }
+
+            // Preview remaining interim results in order, carrying Triple/Double
+            // through separate recognition chunks without mutating confirmed state.
             let previewDigits = '';
             let previewRepeat = state.pendingRepeat;
             const previewIndexes = [];
             const transcriptParts = [];
 
             for (let i = state.sessionFinalCursor; i < results.length; i++) {
-              if (state.ignoredResultIndexes.has(i)) continue;
-              const result = results[i];
-              if (result.isFinal) continue;
-              const transcript = result[0] && result[0].transcript ? result[0].transcript : '';
-              if (!transcript.trim()) continue;
-
+              if (state.ignoredResultIndexes.has(i) || state.processedResultIndexes.has(i)) continue;
+              const item = state.pendingSessionResults.get(i);
+              if (!item) continue;
+              const transcript = chooseBestSpeechTranscript(item.alternatives, previewRepeat);
+              if (!transcript) continue;
               const parsed = extractSpokenDigits(transcript, previewRepeat);
               previewDigits += parsed.digits;
               previewRepeat = parsed.trailingRepeat;
               previewIndexes.push(i);
-              transcriptParts.push(transcript.trim());
+              transcriptParts.push(transcript);
             }
 
             state.activeInterimIndexes = previewIndexes;
@@ -1419,9 +1556,15 @@
 
             const liveCount = (state.currentDigits + state.interimDigits).length;
             if (liveCount > 0 && liveCount < 10) {
-              setFeedback(`Live preview: ${liveCount} of 10 digits. Waiting for speech confirmation...`, '');
-            } else if (liveCount >= 10) {
-              setFeedback('10 or more digits detected in the live preview. Waiting for Chrome to confirm the speech before saving.', 'warn');
+              setFeedback(`Live preview: ${liveCount} of 10 digits. Keep speaking; the app is listening continuously.`, '');
+            } else if (liveCount === 10) {
+              setFeedback('10 digits detected. Confirming the stable result briefly before saving...', 'warn');
+              scheduleStableInterimCommit(sessionId);
+            } else if (liveCount > 10) {
+              clearInterimCommitTimer();
+              setFeedback('More than 10 digits detected in the live preview. Please check the spoken digits before continuing.', 'warn');
+            } else {
+              clearInterimCommitTimer();
             }
 
             if (transcriptParts.length > 0) {
@@ -1430,33 +1573,46 @@
           };
 
           recognition.onerror = (event) => {
+            if (sessionId !== state.recognitionSessionId) return;
             const err = event.error;
             if (err === 'not-allowed' || err === 'service-not-allowed') {
               state.userStopped = true;
+              clearRestartTimer();
+              finalizePendingSpeechResults();
               updateListeningUI(false);
               setFeedback('Microphone permission denied. Please allow microphone access in your browser settings.', 'error');
             } else if (err === 'network') {
               state.userStopped = true;
+              clearRestartTimer();
+              finalizePendingSpeechResults();
               updateListeningUI(false);
-              setFeedback('Network error during speech recognition. Check your internet connection and try again.', 'error');
+              setFeedback('Speech service network error. Check your internet connection, then tap Start to continue.', 'error');
             } else if (err === 'no-speech') {
-              setFeedback('No speech detected. Please speak clearly into the microphone.', 'warn');
+              // no-speech is common during a short pause; onend will restart it.
+              setFeedback('Still listening — continue speaking your digits.', '');
             } else if (err === 'audio-capture') {
               state.userStopped = true;
+              clearRestartTimer();
+              finalizePendingSpeechResults();
               updateListeningUI(false);
               setFeedback('No microphone found or microphone is busy in another app.', 'error');
             } else if (err !== 'aborted') {
-              setFeedback('Speech recognition interrupted (' + err + '). Tap Start if it does not resume.', 'warn');
+              setFeedback('Speech recognition interrupted (' + err + '). Reconnecting...', 'warn');
             }
           };
 
           recognition.onend = () => {
+            if (sessionId !== state.recognitionSessionId) return;
+            // Flush the last partial phrase at every Chrome session boundary.
+            finalizePendingSpeechResults();
             if (!state.userStopped) {
-              // Continuous collection: restart recognition without losing a
-              // confirmed trailing Double/Triple modifier or confirmed digits.
-              setTimeout(() => {
-                if (!state.userStopped) createAndStartRecognition();
-              }, 250);
+              setFeedback('Reconnecting microphone service… keep speaking; your confirmed digits are retained.', '');
+              state.restartTimer = setTimeout(() => {
+                state.restartTimer = null;
+                if (!state.userStopped && sessionId === state.recognitionSessionId) {
+                  createAndStartRecognition();
+                }
+              }, RECOGNITION_RESTART_DELAY_MS);
             } else {
               updateListeningUI(false);
             }
@@ -1465,23 +1621,25 @@
           state.recognition = recognition;
           recognition.start();
         } catch (err) {
-          state.userStopped = true;
           updateListeningUI(false);
-          setFeedback('Could not start voice recognition: ' + (err.message || 'Unknown error'), 'error');
+          setFeedback('Could not start voice recognition: ' + (err.message || 'Unknown error') + '. Tap Start to retry.', 'error');
+          state.userStopped = true;
         }
       }
 
       function stopListening() {
         state.userStopped = true;
+        clearRestartTimer();
+        // Capture any current interim words before asking Chrome to stop.
+        finalizePendingSpeechResults();
         if (state.recognition) {
           try { state.recognition.stop(); } catch (e) {}
         }
         updateListeningUI(false);
-        const partial = state.currentDigits + state.interimDigits;
-        if (partial.length > 0 && partial.length < 10) {
-          setFeedback(`Incomplete number (${partial.length} visible digits: ${partial}). Only confirmed digits are retained. Restart listening or clear input.`, 'warn');
+        if (state.currentDigits.length > 0 && state.currentDigits.length < 10) {
+          setFeedback(`Incomplete number (${state.currentDigits.length} confirmed digits: ${state.currentDigits}). These digits are retained; tap Start to continue or Clear to reset.`, 'warn');
         } else {
-          setFeedback('Microphone stopped. Confirmed saved numbers are safe; unconfirmed live preview was not saved.', '');
+          setFeedback('Microphone stopped. Confirmed digits and saved numbers are safe.', '');
         }
       }
 
@@ -1671,6 +1829,7 @@
       el.langSelect.addEventListener('change', () => {
         try { localStorage.setItem(LANG_STORAGE_KEY, el.langSelect.value); } catch (e) {}
         if (state.listening) {
+          finalizePendingSpeechResults();
           createAndStartRecognition();
           setFeedback('Language switched to ' + el.langSelect.value + '.', '');
         } else {
