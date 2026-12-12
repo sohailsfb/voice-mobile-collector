@@ -813,10 +813,9 @@
             <label for="manualNumber">Or type mobile number</label>
             <div class="manual-entry-row">
               <input id="manualNumber" type="tel" inputmode="numeric" autocomplete="tel-national"
-                maxlength="10" placeholder="Enter 10-digit mobile number" aria-label="Enter 10-digit mobile number" />
-              <button id="btnAddManual" type="button" class="btn btn-primary">Add</button>
+                maxlength="10" placeholder="Type 10-digit mobile number" aria-label="Type 10-digit mobile number" />
             </div>
-            <p class="manual-entry-hint">You can type the number and tap Add. Voice input also works as before.</p>
+            <p class="manual-entry-hint">Number automatically saves as soon as you type the 10th digit. No button or Enter needed.</p>
           </div>
 
           <!-- Recognized 10-Digit Slots -->
@@ -975,7 +974,6 @@
         feedbackBanner: document.getElementById('feedbackBanner'),
         feedbackText: document.getElementById('feedbackText'),
         manualNumber: document.getElementById('manualNumber'),
-        btnAddManual: document.getElementById('btnAddManual'),
         btnClearInput: document.getElementById('btnClearInput'),
         btnUndo: document.getElementById('btnUndo'),
         listHeaderCount: document.getElementById('listHeaderCount'),
@@ -1931,13 +1929,7 @@
       el.manualNumber.addEventListener('input', () => {
         const cleaned = el.manualNumber.value.replace(/\\D/g, '').slice(0, 10);
         if (el.manualNumber.value !== cleaned) el.manualNumber.value = cleaned;
-      });
-      el.btnAddManual.addEventListener('click', addManualNumber);
-      el.manualNumber.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          addManualNumber();
-        }
+        if (cleaned.length === 10) addManualNumber();
       });
 
       el.btnClearInput.addEventListener('click', () => {
