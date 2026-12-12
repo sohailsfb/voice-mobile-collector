@@ -1,0 +1,1750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Voice Mobile Number Collector</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --success-border: #a7f3d0;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --warn-border: #fde68a;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.06);
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Header */
+    .topbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #2563eb, #4f46e5);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+    }
+
+    .brand-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .lang-select-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px 10px;
+    }
+
+    .lang-select-wrap label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .lang-select {
+      border: none;
+      background: transparent;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text);
+      padding: 4px 2px;
+      cursor: pointer;
+      outline: none;
+    }
+
+    /* Main Grid */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (min-width: 860px) {
+      .main-grid {
+        grid-template-columns: 420px 1fr;
+      }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+    }
+
+    .card-body {
+      padding: 20px;
+    }
+
+    /* Stats Strip */
+    .stats-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .stat-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .stat-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .stat-value {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: var(--text);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-value.mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 1.05rem;
+      color: var(--success);
+    }
+
+    /* Microphone Stage */
+    .mic-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 14px 0 18px;
+    }
+
+    .mic-ring-wrap {
+      position: relative;
+      width: 128px;
+      height: 128px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+    }
+
+    .mic-pulse {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: rgba(37, 99, 235, 0.16);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .listening .mic-pulse {
+      animation: pulseWave 1.6s ease-out infinite;
+    }
+
+    .listening .mic-pulse.delay {
+      animation-delay: 0.8s;
+    }
+
+    @keyframes pulseWave {
+      0% { transform: scale(0.78); opacity: 0.75; }
+      100% { transform: scale(1.38); opacity: 0; }
+    }
+
+    .mic-btn {
+      position: relative;
+      z-index: 2;
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      border: none;
+      background: linear-gradient(145deg, #2563eb, #1d4ed8);
+      color: #ffffff;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      box-shadow: 0 10px 26px rgba(37, 99, 235, 0.35);
+      transition: transform 0.15s ease, background 0.2s ease, box-shadow 0.2s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .mic-btn:hover {
+      transform: translateY(-2px);
+    }
+
+    .mic-btn:active {
+      transform: scale(0.95);
+    }
+
+    .listening .mic-btn {
+      background: linear-gradient(145deg, #dc2626, #b91c1c);
+      box-shadow: 0 10px 28px rgba(220, 38, 38, 0.38);
+    }
+
+    .mic-btn-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    .listening-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .listening .listening-badge {
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+      color: var(--danger);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+
+    .listening .dot {
+      background: var(--danger);
+      animation: blink 1s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    /* 10-Digit Live Display */
+    .digit-panel {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-top: 6px;
+    }
+
+    .digit-panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .digit-slots {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 5px;
+    }
+
+    .digit-slot {
+      height: 44px;
+      border-radius: 8px;
+      background: #ffffff;
+      border: 1.5px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: var(--text);
+      transition: border-color 0.15s, background 0.15s, transform 0.1s;
+    }
+
+    .digit-slot.filled {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+    }
+
+    .digit-slot.interim {
+      border-color: #60a5fa;
+      background: #eff6ff;
+      color: #2563eb;
+      border-style: dashed;
+      transform: scale(1.03);
+    }
+
+    .digit-slot.invalid-start {
+      border-color: var(--danger);
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .transcript-line {
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      min-height: 20px;
+      word-break: break-word;
+    }
+
+    .transcript-line strong {
+      color: var(--text);
+    }
+
+    /* Status Banner */
+    .feedback-banner {
+      margin-top: 14px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text-muted);
+    }
+
+    .feedback-banner.success {
+      background: var(--success-soft);
+      border-color: var(--success-border);
+      color: var(--success);
+    }
+
+    .feedback-banner.error {
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+      color: var(--danger);
+    }
+
+    .feedback-banner.warn {
+      background: var(--warn-soft);
+      border-color: var(--warn-border);
+      color: var(--warn);
+    }
+
+    /* Action Buttons */
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .btn {
+      height: 42px;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-soft);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-dark);
+    }
+
+    .btn-success {
+      background: var(--success);
+      border-color: var(--success);
+      color: #ffffff;
+    }
+
+    .btn-success:hover:not(:disabled) {
+      background: #047857;
+    }
+
+    .btn-danger-outline {
+      color: var(--danger);
+      border-color: var(--danger-border);
+      background: var(--danger-soft);
+    }
+
+    .btn-danger-outline:hover:not(:disabled) {
+      background: #fee2e2;
+    }
+
+    .btn-sm {
+      height: 36px;
+      padding: 0 12px;
+      font-size: 0.8rem;
+    }
+
+    /* Right Column: Collection List */
+    .list-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .list-title {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .export-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .list-toolbar {
+      padding: 12px 20px;
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .table-wrap {
+      max-height: 440px;
+      overflow-y: auto;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      background: #f1f5f9;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      z-index: 1;
+    }
+
+    tbody td {
+      padding: 12px 16px;
+      border-bottom: 1px solid #f1f5f9;
+      font-size: 0.9rem;
+      vertical-align: middle;
+    }
+
+    tbody tr:hover {
+      background: #f8fafc;
+    }
+
+    .num-cell {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: var(--text);
+    }
+
+    .num-edit-input {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.98rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: var(--text);
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 4px 8px;
+      width: 136px;
+      outline: none;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .num-edit-input:hover {
+      border-color: var(--border);
+      background: #ffffff;
+    }
+
+    .num-edit-input:focus {
+      border-color: var(--primary);
+      background: #ffffff;
+    }
+
+    .time-cell {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .del-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #94a3b8;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: color 0.15s, background 0.15s;
+    }
+
+    .del-btn:hover {
+      color: var(--danger);
+      background: var(--danger-soft);
+    }
+
+    .empty-state {
+      padding: 44px 20px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+
+    .empty-state p {
+      font-size: 0.9rem;
+      margin-top: 8px;
+    }
+
+    .empty-state span {
+      display: block;
+      font-size: 0.78rem;
+      margin-top: 4px;
+    }
+
+    /* Compatibility Note */
+    .info-note {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      line-height: 1.5;
+    }
+
+    /* Confirmation Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      background: var(--surface);
+      border-radius: 16px;
+      max-width: 380px;
+      width: 100%;
+      padding: 22px;
+      box-shadow: 0 20px 40px rgba(15, 23, 42, 0.2);
+    }
+
+    .modal-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .modal-desc {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 18px;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" x2="12" y1="19" y2="22"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">Voice Mobile Collector</h1>
+          <p class="brand-sub">Speak 10 digits — auto-validates &amp; saves to Excel</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="lang-select-wrap">
+          <label for="langSelect">Language:</label>
+          <select id="langSelect" class="lang-select">
+            <option value="en-IN">English (India) – en-IN</option>
+            <option value="hi-IN">Hindi (India) – hi-IN</option>
+          </select>
+        </div>
+        <button id="btnSoundToggle" type="button" class="btn btn-sm" title="Toggle audio feedback">
+          <span id="soundIcon">🔊</span>
+          <span id="soundLabel">Sound On</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Two-Column Content -->
+    <main class="main-grid">
+      <!-- Left: Voice Collector Card -->
+      <section class="card" aria-label="Voice Input">
+        <div class="card-body">
+          <!-- KPI Row -->
+          <div class="stats-row">
+            <div class="stat-box">
+              <div class="stat-label">Total Saved</div>
+              <div id="totalCount" class="stat-value">0</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">Last Saved</div>
+              <div id="lastSavedDisplay" class="stat-value mono">—</div>
+            </div>
+          </div>
+
+          <!-- Microphone Button & Listening Indicator -->
+          <div id="micStage" class="mic-stage">
+            <div class="mic-ring-wrap">
+              <div class="mic-pulse"></div>
+              <div class="mic-pulse delay"></div>
+              <button id="btnMic" type="button" class="mic-btn" aria-label="Start or Stop Voice Recognition">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                  <line x1="12" x2="12" y1="19" y2="22"/>
+                </svg>
+                <span id="micBtnLabel" class="mic-btn-label">Start</span>
+              </button>
+            </div>
+            <div class="listening-badge">
+              <span class="dot"></span>
+              <span id="listeningStatusText">Tap microphone to start listening</span>
+            </div>
+          </div>
+
+          <!-- Recognized 10-Digit Slots -->
+          <div class="digit-panel">
+            <div class="digit-panel-header">
+              <span>Recognized Digits</span>
+              <span id="digitCounter">0 / 10</span>
+            </div>
+            <div id="digitSlots" class="digit-slots" aria-live="polite">
+              <div class="digit-slot"></div>
+              <div class="digit-slot"></div>
+              <div class="digit-slot"></div>
+              <div class="digit-slot"></div>
+              <div class="digit-slot"></div>
+              <div class="digit-slot"></div>
+              <div class="digit-slot"></div>
+              <div class="digit-slot"></div>
+              <div class="digit-slot"></div>
+              <div class="digit-slot"></div>
+            </div>
+            <div id="transcriptLine" class="transcript-line">
+              Speak digits (supports "Double/Triple", plus voice commands "Clear" &amp; "Undo")
+            </div>
+          </div>
+
+          <!-- Status / Error Feedback -->
+          <div id="feedbackBanner" class="feedback-banner" role="status" aria-live="polite">
+            <span id="feedbackText">Ready. Press the microphone button and speak a 10-digit mobile number.</span>
+          </div>
+
+          <!-- Input Utility Buttons -->
+          <div class="btn-row">
+            <button id="btnClearInput" type="button" class="btn">
+              Clear Current Input
+            </button>
+            <button id="btnUndo" type="button" class="btn" disabled>
+              Undo Last Saved
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Saved Collection List & Excel Export -->
+      <section class="card" aria-label="Saved Numbers">
+        <div class="list-header">
+          <h2 class="list-title">Collected Numbers (<span id="listHeaderCount">0</span>)</h2>
+          <div class="export-group">
+            <button id="btnCopyAll" type="button" class="btn btn-sm">
+              Copy All
+            </button>
+            <button id="btnExportCsv" type="button" class="btn btn-success btn-sm">
+              Export to Excel (.csv)
+            </button>
+            <button id="btnExportXlsx" type="button" class="btn btn-primary btn-sm">
+              Export .xlsx
+            </button>
+          </div>
+        </div>
+
+        <div class="list-toolbar">
+          <input id="searchInput" type="search" placeholder="Search saved numbers..."
+            style="flex: 1; min-width: 170px; height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border); background: #fff; font-size: 0.82rem; outline: none;" />
+          <button id="btnClearAll" type="button" class="btn btn-danger-outline btn-sm" disabled>
+            Clear All Numbers
+          </button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 64px;">#</th>
+                <th>Mobile Number</th>
+                <th>Date &amp; Time Added</th>
+                <th style="width: 60px; text-align: right;">Del</th>
+              </tr>
+            </thead>
+            <tbody id="numbersTableBody"></tbody>
+          </table>
+
+          <div id="emptyState" class="empty-state">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="margin: 0 auto; color: #94a3b8;">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+            </svg>
+            <p>No mobile numbers collected yet.</p>
+            <span>Tap the microphone and speak your first 10-digit number.</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Browser Compatibility Note -->
+    <footer class="info-note">
+      <strong>Browser Note:</strong> Speech recognition requires <strong>Google Chrome</strong> (Android or Desktop) and an active internet connection. Microphone access requires opening this file over <strong>HTTPS</strong> or <strong>localhost</strong>.
+    </footer>
+  </div>
+
+  <!-- Clear All Confirmation Modal -->
+  <div id="clearModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="clearModalTitle">
+    <div class="modal-card">
+      <h3 id="clearModalTitle" class="modal-title">Clear All Saved Numbers?</h3>
+      <p class="modal-desc">This will permanently remove all collected numbers from this browser. Export to Excel first if you want to keep a copy.</p>
+      <div class="modal-actions">
+        <button id="btnCancelClear" type="button" class="btn btn-sm">Cancel</button>
+        <button id="btnConfirmClear" type="button" class="btn btn-danger-outline btn-sm">Yes, Clear All</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'voice_mobile_collector_v1';
+      const LANG_STORAGE_KEY = 'voice_mobile_collector_lang_v1';
+
+      const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
+      const state = {
+        entries: [],
+        currentDigits: '',
+        interimDigits: '',
+        activeConsumedIndex: 0,
+        consumedDigitsInIndex: 0,
+        lastInterimDigitsInActive: 0,
+        pendingRepeat: 1,
+        listening: false,
+        userStopped: true,
+        recognition: null,
+        soundEnabled: true,
+        audioCtx: null,
+        lastSavedNumber: '',
+        lastVoiceCmdAt: 0
+      };
+
+      const el = {
+        langSelect: document.getElementById('langSelect'),
+        btnSoundToggle: document.getElementById('btnSoundToggle'),
+        soundIcon: document.getElementById('soundIcon'),
+        soundLabel: document.getElementById('soundLabel'),
+        totalCount: document.getElementById('totalCount'),
+        lastSavedDisplay: document.getElementById('lastSavedDisplay'),
+        micStage: document.getElementById('micStage'),
+        btnMic: document.getElementById('btnMic'),
+        micBtnLabel: document.getElementById('micBtnLabel'),
+        listeningStatusText: document.getElementById('listeningStatusText'),
+        digitCounter: document.getElementById('digitCounter'),
+        digitSlots: document.getElementById('digitSlots'),
+        transcriptLine: document.getElementById('transcriptLine'),
+        feedbackBanner: document.getElementById('feedbackBanner'),
+        feedbackText: document.getElementById('feedbackText'),
+        btnClearInput: document.getElementById('btnClearInput'),
+        btnUndo: document.getElementById('btnUndo'),
+        listHeaderCount: document.getElementById('listHeaderCount'),
+        btnExportCsv: document.getElementById('btnExportCsv'),
+        btnCopyAll: document.getElementById('btnCopyAll'),
+        searchInput: document.getElementById('searchInput'),
+        btnExportXlsx: document.getElementById('btnExportXlsx'),
+        btnClearAll: document.getElementById('btnClearAll'),
+        numbersTableBody: document.getElementById('numbersTableBody'),
+        emptyState: document.getElementById('emptyState'),
+        clearModal: document.getElementById('clearModal'),
+        btnCancelClear: document.getElementById('btnCancelClear'),
+        btnConfirmClear: document.getElementById('btnConfirmClear')
+      };
+
+      // Digit word dictionary for English (India) and Hindi (India)
+      const WORD_TO_DIGIT = {
+        // English
+        '0': '0', 'zero': '0', 'oh': '0', 'o': '0',
+        '1': '1', 'one': '1', 'won': '1',
+        '2': '2', 'two': '2', 'to': '2', 'too': '2', 'tu': '2',
+        '3': '3', 'three': '3', 'tree': '3', 'free': '3',
+        '4': '4', 'four': '4', 'for': '4', 'fore': '4',
+        '5': '5', 'five': '5', 'fife': '5',
+        '6': '6', 'six': '6', 'sex': '6',
+        '7': '7', 'seven': '7',
+        '8': '8', 'eight': '8', 'ate': '8', 'ait': '8',
+        '9': '9', 'nine': '9', 'niner': '9', 'nyne': '9',
+        // Hindi (Romanized & Devanagari)
+        'shunya': '0', 'shoonya': '0', 'sunya': '0', 'sifar': '0', 'जिरो': '0', 'जीरो': '0', 'शून्य': '0', '०': '0',
+        'ek': '1', 'aik': '1', 'एक': '1', '१': '1',
+        'do': '2', 'doo': '2', 'दो': '2', '२': '2',
+        'teen': '3', 'tin': '3', 'तीन': '3', '३': '3',
+        'chaar': '4', 'char': '4', 'चार': '4', '४': '4',
+        'paanch': '5', 'panch': '5', 'paach': '5', 'पांच': '5', 'पाँच': '5', '५': '5',
+        'chhe': '6', 'che': '6', 'chhah': '6', 'chah': '6', 'छह': '6', 'छे': '6', '६': '6',
+        'saat': '7', 'sat': '7', 'सातः': '7', 'सात': '7', '७': '7',
+        'aath': '8', 'ath': '8', 'आठ': '8', '८': '8',
+        'nau': '9', 'nao': '9', 'no': '9', 'नौ': '9', 'नो': '9', '९': '9'
+      };
+
+      const DEVANAGARI_DIGITS = {
+        '०': '0', '१': '1', '२': '2', '३': '3', '४': '4',
+        '५': '5', '६': '6', '७': '7', '८': '8', '९': '9'
+      };
+
+      function normalizeDevanagariDigits(str) {
+        return str.replace(/[०-९]/g, ch => DEVANAGARI_DIGITS[ch] || ch);
+      }
+
+      const DOUBLE_WORDS = new Set(['double', 'doble', 'dabal', 'डबल', 'दबल']);
+      const TRIPLE_WORDS = new Set(['triple', 'tripple', 'tripal', 'treple', 'ट्रिपल', 'त्रिपल']);
+
+      // Extract digits strictly digit-by-digit (with Double/Triple multiplier support)
+      function extractSpokenDigits(transcript, initialRepeat) {
+        let repeat = initialRepeat || 1;
+        if (!transcript) return { digits: '', trailingRepeat: repeat };
+        const normalized = normalizeDevanagariDigits(transcript.toLowerCase())
+          .replace(/[,।.!?'"()\-_/]+/g, ' ');
+        const tokens = normalized.trim().split(/\s+/);
+        let result = '';
+
+        for (const token of tokens) {
+          if (!token) continue;
+          if (DOUBLE_WORDS.has(token)) {
+            repeat = 2;
+            continue;
+          }
+          if (TRIPLE_WORDS.has(token)) {
+            repeat = 3;
+            continue;
+          }
+
+          if (Object.prototype.hasOwnProperty.call(WORD_TO_DIGIT, token)) {
+            result += WORD_TO_DIGIT[token].repeat(repeat);
+            repeat = 1;
+          } else if (/^\d+$/.test(token)) {
+            if (repeat > 1 && token.length === 1) {
+              result += token.repeat(repeat);
+            } else {
+              result += token;
+            }
+            repeat = 1;
+          } else {
+            repeat = 1;
+          }
+        }
+        return { digits: result, trailingRepeat: repeat };
+      }
+
+      function detectVoiceCommand(text) {
+        if (!text) return null;
+        const lower = text.toLowerCase().trim();
+        if (/\b(clear|reset|saaf|mitao)\b/.test(lower) || /(क्लियर|साफ|मिटाओ)/.test(lower)) {
+          return 'clear';
+        }
+        if (/\b(undo|wapas|hatao|delete last)\b/.test(lower) || /(अनडू|वापस|हटाओ)/.test(lower)) {
+          return 'undo';
+        }
+        return null;
+      }
+
+      function isValidIndianMobile(num) {
+        return /^[6-9]\d{9}$/.test(num);
+      }
+
+      function setFeedback(message, type) {
+        el.feedbackBanner.className = 'feedback-banner' + (type ? ' ' + type : '');
+        el.feedbackText.textContent = message;
+      }
+
+      function playTone(type) {
+        if (!state.soundEnabled) return;
+        try {
+          if (!state.audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            state.audioCtx = new Ctx();
+          }
+          if (state.audioCtx.state === 'suspended') {
+            state.audioCtx.resume();
+          }
+          const osc = state.audioCtx.createOscillator();
+          const gain = state.audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(state.audioCtx.destination);
+          const now = state.audioCtx.currentTime;
+
+          if (type === 'success') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1046, now);
+            osc.frequency.setValueAtTime(1318, now + 0.08);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+            osc.start(now);
+            osc.stop(now + 0.2);
+          } else {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(280, now);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+            osc.start(now);
+            osc.stop(now + 0.22);
+          }
+        } catch (err) {
+          // Audio blocked
+        }
+      }
+
+      function loadStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) state.entries = parsed;
+          }
+          const savedLang = localStorage.getItem(LANG_STORAGE_KEY);
+          if (savedLang === 'en-IN' || savedLang === 'hi-IN') {
+            el.langSelect.value = savedLang;
+          }
+        } catch (err) {
+          // Storage unavailable
+        }
+        if (state.entries.length > 0) {
+          state.lastSavedNumber = state.entries[0].mobile;
+        }
+      }
+
+      function saveStorage() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.entries));
+        } catch (err) {
+          // Ignore quota/sandbox error
+        }
+      }
+
+      function renderDigits() {
+        const slots = el.digitSlots.children;
+        const combined = (state.currentDigits + state.interimDigits).slice(0, 10);
+        const confirmedLen = state.currentDigits.length;
+        const len = (state.currentDigits + state.interimDigits).length;
+        el.digitCounter.textContent = len + ' / 10';
+
+        for (let i = 0; i < 10; i++) {
+          const slot = slots[i];
+          const ch = combined[i] || '';
+          slot.textContent = ch;
+          slot.className = 'digit-slot';
+          if (ch) {
+            if (i === 0 && !/[6-9]/.test(ch)) {
+              slot.classList.add('invalid-start');
+            } else if (i >= confirmedLen) {
+              slot.classList.add('interim');
+            } else {
+              slot.classList.add('filled');
+            }
+          }
+        }
+      }
+
+      function renderList() {
+        const total = state.entries.length;
+        const query = (el.searchInput ? el.searchInput.value : '').trim();
+        const filtered = query
+          ? state.entries.filter(e => e.mobile.includes(query))
+          : state.entries;
+
+        el.totalCount.textContent = String(total);
+        el.listHeaderCount.textContent = String(total);
+        el.lastSavedDisplay.textContent = state.lastSavedNumber || '—';
+        el.btnUndo.disabled = total === 0;
+        el.btnClearAll.disabled = total === 0;
+        if (el.btnCopyAll) el.btnCopyAll.disabled = total === 0;
+
+        el.numbersTableBody.innerHTML = '';
+        if (filtered.length === 0) {
+          el.emptyState.style.display = 'block';
+          const p = el.emptyState.querySelector('p');
+          const sp = el.emptyState.querySelector('span');
+          if (total > 0 && query) {
+            if (p) p.textContent = 'No matching numbers found.';
+            if (sp) sp.textContent = 'Try clearing the search box.';
+          } else {
+            if (p) p.textContent = 'No mobile numbers collected yet.';
+            if (sp) sp.textContent = 'Tap the microphone and speak your first 10-digit number.';
+          }
+          return;
+        }
+        el.emptyState.style.display = 'none';
+
+        filtered.forEach((entry) => {
+          const serial = total - state.entries.indexOf(entry);
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td style="color: var(--text-muted); font-weight: 600;">${serial}</td>
+            <td class="num-cell">
+              <input type="tel" inputmode="numeric" maxlength="10" class="num-edit-input" data-edit-id="${entry.id}" value="${entry.mobile}" aria-label="Edit ${entry.mobile}" />
+            </td>
+            <td class="time-cell">${entry.timestamp}</td>
+            <td style="text-align: right;">
+              <button type="button" class="del-btn" data-del-id="${entry.id}" title="Delete number" aria-label="Delete ${entry.mobile}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                </svg>
+              </button>
+            </td>
+          `;
+          el.numbersTableBody.appendChild(tr);
+        });
+      }
+
+      function formatNow() {
+        const d = new Date();
+        return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) +
+          ' ' + d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+
+      function commitTenDigitCandidate(candidate) {
+        if (candidate.length > 10) {
+          playTone('error');
+          setFeedback(`More than 10 digits detected (${candidate.length} digits: ${candidate}). Not saved — speak one 10-digit number.`, 'error');
+          state.currentDigits = '';
+          state.interimDigits = '';
+          renderDigits();
+          return true;
+        }
+
+        if (candidate.length < 10) {
+          return false;
+        }
+
+        if (!isValidIndianMobile(candidate)) {
+          playTone('error');
+          setFeedback(`Invalid number: ${candidate}. Indian mobile numbers must start with 6, 7, 8, or 9.`, 'error');
+          state.currentDigits = '';
+          state.interimDigits = '';
+          renderDigits();
+          return true;
+        }
+
+        if (state.entries.some(e => e.mobile === candidate)) {
+          playTone('error');
+          setFeedback(`Duplicate Number: ${candidate} is already in your list. Ready for next number.`, 'warn');
+          state.currentDigits = '';
+          state.interimDigits = '';
+          renderDigits();
+          return true;
+        }
+
+        const entry = {
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          mobile: candidate,
+          timestamp: formatNow()
+        };
+        state.entries.unshift(entry);
+        state.lastSavedNumber = candidate;
+        saveStorage();
+        state.currentDigits = '';
+        state.interimDigits = '';
+        renderDigits();
+        renderList();
+        playTone('success');
+        setFeedback(`Saved: ${candidate}. Ready for next number.`, 'success');
+        return true;
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, s => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[s]);
+      }
+
+      // Web Speech API lifecycle
+      function updateListeningUI(isListening) {
+        state.listening = isListening;
+        if (isListening) {
+          el.micStage.classList.add('listening');
+          el.micBtnLabel.textContent = 'Stop';
+          el.listeningStatusText.textContent = 'Listening (' + el.langSelect.value + ') — speak digits';
+        } else {
+          el.micStage.classList.remove('listening');
+          el.micBtnLabel.textContent = 'Start';
+          el.listeningStatusText.textContent = 'Tap microphone to start listening';
+        }
+      }
+
+      function startListening() {
+        if (!SpeechRecognitionAPI) {
+          setFeedback('Your browser does not support SpeechRecognition. Please use Google Chrome on Android or Desktop.', 'error');
+          return;
+        }
+
+        if (!navigator.onLine) {
+          setFeedback('Internet connection unavailable. Online speech recognition requires an active connection.', 'error');
+          return;
+        }
+
+        state.userStopped = false;
+        createAndStartRecognition();
+      }
+
+      function createAndStartRecognition() {
+        if (state.userStopped) return;
+        try {
+          if (state.recognition) {
+            state.recognition.onresult = null;
+            state.recognition.onerror = null;
+            state.recognition.onend = null;
+            try { state.recognition.abort(); } catch (e) {}
+          }
+
+          state.activeConsumedIndex = 0;
+          state.consumedDigitsInIndex = 0;
+          state.lastInterimDigitsInActive = 0;
+          state.pendingRepeat = 1;
+          state.interimDigits = '';
+
+          const recognition = new SpeechRecognitionAPI();
+          recognition.lang = el.langSelect.value;
+          recognition.continuous = true;
+          recognition.interimResults = true;
+          recognition.maxAlternatives = 1;
+
+          recognition.onstart = () => {
+            updateListeningUI(true);
+            if (!state.currentDigits) {
+              setFeedback('Live listening... Speak digits at your normal speed.', '');
+            }
+          };
+
+          recognition.onresult = (event) => {
+            let liveInterim = '';
+            let liveTranscriptParts = [];
+            const startIdx = Math.max(state.activeConsumedIndex, event.resultIndex);
+            let activeInterimCount = 0;
+
+            for (let i = startIdx; i < event.results.length; i++) {
+              const res = event.results[i];
+              const fullText = (res[0] && res[0].transcript) ? res[0].transcript : '';
+              const cmd = res.isFinal ? detectVoiceCommand(fullText) : null;
+              if (cmd && Date.now() - state.lastVoiceCmdAt > 1200) {
+                state.lastVoiceCmdAt = Date.now();
+                state.activeConsumedIndex = i + 1;
+                state.consumedDigitsInIndex = 0;
+                activeInterimCount = 0;
+                if (cmd === 'clear') {
+                  state.currentDigits = '';
+                  state.interimDigits = '';
+                  renderDigits();
+                  playTone('error');
+                  setFeedback('Voice command "Clear": current input cleared.', 'warn');
+                } else if (cmd === 'undo') {
+                  if (state.entries.length > 0) {
+                    const removed = state.entries.shift();
+                    state.lastSavedNumber = state.entries.length > 0 ? state.entries[0].mobile : '';
+                    saveStorage();
+                    renderList();
+                    playTone('error');
+                    setFeedback(`Voice command "Undo": removed ${removed.mobile}.`, 'warn');
+                  } else {
+                    setFeedback('Voice command "Undo": list is already empty.', 'warn');
+                  }
+                }
+                continue;
+              }
+              const parsed = extractSpokenDigits(fullText, state.pendingRepeat);
+              const allDigits = parsed.digits;
+              const unconsumedDigits = (i === state.activeConsumedIndex)
+                ? allDigits.slice(state.consumedDigitsInIndex)
+                : allDigits;
+
+              if (res.isFinal) {
+                state.pendingRepeat = parsed.trailingRepeat;
+                if (unconsumedDigits) {
+                  const combined = state.currentDigits + unconsumedDigits;
+                  if (combined.length >= 10) {
+                    commitTenDigitCandidate(combined);
+                    state.pendingRepeat = 1;
+                  } else {
+                    state.currentDigits = combined;
+                  }
+                }
+                state.activeConsumedIndex = i + 1;
+                state.consumedDigitsInIndex = 0;
+                activeInterimCount = 0;
+              } else {
+                liveInterim += unconsumedDigits;
+                if (fullText.trim()) liveTranscriptParts.push(fullText.trim());
+
+                const totalLive = state.currentDigits + liveInterim;
+                if (totalLive.length >= 10) {
+                  // Instant auto-save without waiting for speech pause
+                  commitTenDigitCandidate(totalLive);
+                  state.pendingRepeat = 1;
+                  state.activeConsumedIndex = i;
+                  state.consumedDigitsInIndex = allDigits.length;
+                  liveInterim = '';
+                  activeInterimCount = 0;
+                } else if (i === state.activeConsumedIndex) {
+                  activeInterimCount = unconsumedDigits.length;
+                }
+              }
+            }
+
+            state.lastInterimDigitsInActive = activeInterimCount;
+            state.interimDigits = liveInterim;
+            renderDigits();
+
+            const liveCount = (state.currentDigits + state.interimDigits).length;
+            if (liveCount > 0 && liveCount < 10) {
+              setFeedback(`Live: ${liveCount} of 10 digits...`, '');
+            }
+
+            if (liveTranscriptParts.length > 0) {
+              el.transcriptLine.innerHTML = `Live: "<strong>${escapeHtml(liveTranscriptParts.join(' '))}</strong>"`;
+            }
+          };
+
+          recognition.onerror = (event) => {
+            const err = event.error;
+            if (err === 'not-allowed' || err === 'service-not-allowed') {
+              state.userStopped = true;
+              updateListeningUI(false);
+              setFeedback('Microphone permission denied. Please allow microphone access in your browser settings.', 'error');
+            } else if (err === 'network') {
+              state.userStopped = true;
+              updateListeningUI(false);
+              setFeedback('Network error during speech recognition. Check your internet connection and try again.', 'error');
+            } else if (err === 'no-speech') {
+              setFeedback('No speech detected. Please speak clearly into the microphone.', 'warn');
+            } else if (err === 'audio-capture') {
+              state.userStopped = true;
+              updateListeningUI(false);
+              setFeedback('No microphone found or microphone is busy in another app.', 'error');
+            } else if (err !== 'aborted') {
+              setFeedback('Speech recognition interrupted (' + err + '). Tap Start if it does not resume.', 'warn');
+            }
+          };
+
+          recognition.onend = () => {
+            if (!state.userStopped) {
+              // Continuous collection: automatically restart recognition
+              setTimeout(() => {
+                if (!state.userStopped) createAndStartRecognition();
+              }, 250);
+            } else {
+              updateListeningUI(false);
+            }
+          };
+
+          state.recognition = recognition;
+          recognition.start();
+        } catch (err) {
+          state.userStopped = true;
+          updateListeningUI(false);
+          setFeedback('Could not start voice recognition: ' + (err.message || 'Unknown error'), 'error');
+        }
+      }
+
+      function stopListening() {
+        state.userStopped = true;
+        if (state.recognition) {
+          try { state.recognition.stop(); } catch (e) {}
+        }
+        updateListeningUI(false);
+        if (state.currentDigits.length > 0 && state.currentDigits.length < 10) {
+          setFeedback(`Incomplete number (${state.currentDigits.length} digits: ${state.currentDigits}). Speak remaining digits or clear input.`, 'warn');
+        } else {
+          setFeedback('Microphone stopped. Saved numbers are safe.', '');
+        }
+      }
+
+      // Export CSV (UTF-8 BOM + Excel text preservation)
+      function exportCsv() {
+        if (state.entries.length === 0) {
+          setFeedback('Cannot export: no mobile numbers have been saved yet.', 'error');
+          return;
+        }
+        const ordered = state.entries.slice().reverse();
+        const lines = ['Serial Number,Mobile Number,Date & Time Added'];
+        ordered.forEach((item, index) => {
+          const serial = index + 1;
+          // ="9876543210" ensures Microsoft Excel opens it strictly as text without altering digits
+          const safeMobile = `="${item.mobile}"`;
+          const safeTime = `"${String(item.timestamp).replace(/"/g, '""')}"`;
+          lines.push(`${serial},${safeMobile},${safeTime}`);
+        });
+
+        const csvContent = '\uFEFF' + lines.join('\r\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        triggerDownload(blob, 'Mobile_Numbers_Collection.csv');
+        setFeedback(`Exported ${ordered.length} number(s) to Mobile_Numbers_Collection.csv.`, 'success');
+      }
+
+      // Dependency-free XLSX (OpenXML ZIP STORE) generator
+      function crc32(bytes) {
+        let crc = 0xFFFFFFFF;
+        for (let i = 0; i < bytes.length; i++) {
+          crc ^= bytes[i];
+          for (let j = 0; j < 8; j++) {
+            crc = (crc >>> 1) ^ (crc & 1 ? 0xEDB88320 : 0);
+          }
+        }
+        return (crc ^ 0xFFFFFFFF) >>> 0;
+      }
+
+      function createZipStore(files) {
+        const encoder = new TextEncoder();
+        const localParts = [];
+        const centralParts = [];
+        let offset = 0;
+
+        files.forEach(file => {
+          const nameBytes = encoder.encode(file.name);
+          const dataBytes = encoder.encode(file.content);
+          const crc = crc32(dataBytes);
+
+          // Local file header (30 bytes + name)
+          const lh = new ArrayBuffer(30 + nameBytes.length);
+          const lv = new DataView(lh);
+          lv.setUint32(0, 0x04034b50, true);
+          lv.setUint16(4, 20, true);
+          lv.setUint16(6, 0, true);
+          lv.setUint16(8, 0, true); // STORE
+          lv.setUint16(10, 0, true);
+          lv.setUint16(12, 0, true);
+          lv.setUint32(14, crc, true);
+          lv.setUint32(18, dataBytes.length, true);
+          lv.setUint32(22, dataBytes.length, true);
+          lv.setUint16(26, nameBytes.length, true);
+          lv.setUint16(28, 0, true);
+          new Uint8Array(lh, 30).set(nameBytes);
+
+          localParts.push(new Uint8Array(lh), dataBytes);
+
+          // Central directory header (46 bytes + name)
+          const ch = new ArrayBuffer(46 + nameBytes.length);
+          const cv = new DataView(ch);
+          cv.setUint32(0, 0x02014b50, true);
+          cv.setUint16(4, 20, true);
+          cv.setUint16(6, 20, true);
+          cv.setUint16(8, 0, true);
+          cv.setUint16(10, 0, true);
+          cv.setUint16(12, 0, true);
+          cv.setUint16(14, 0, true);
+          cv.setUint32(16, crc, true);
+          cv.setUint32(20, dataBytes.length, true);
+          cv.setUint32(24, dataBytes.length, true);
+          cv.setUint16(28, nameBytes.length, true);
+          cv.setUint16(30, 0, true);
+          cv.setUint16(32, 0, true);
+          cv.setUint16(34, 0, true);
+          cv.setUint16(36, 0, true);
+          cv.setUint32(38, 0, true);
+          cv.setUint32(42, offset, true);
+          new Uint8Array(ch, 46).set(nameBytes);
+
+          centralParts.push(new Uint8Array(ch));
+          offset += 30 + nameBytes.length + dataBytes.length;
+        });
+
+        const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+        const eocd = new ArrayBuffer(22);
+        const ev = new DataView(eocd);
+        ev.setUint32(0, 0x06054b50, true);
+        ev.setUint16(4, 0, true);
+        ev.setUint16(6, 0, true);
+        ev.setUint16(8, files.length, true);
+        ev.setUint16(10, files.length, true);
+        ev.setUint32(12, centralSize, true);
+        ev.setUint32(16, offset, true);
+        ev.setUint16(20, 0, true);
+
+        return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
+      }
+
+      function escapeXml(str) {
+        return String(str).replace(/[<>&'"]/g, c => ({
+          '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;'
+        })[c]);
+      }
+
+      function exportXlsx() {
+        if (state.entries.length === 0) {
+          setFeedback('Cannot export: no mobile numbers have been saved yet.', 'error');
+          return;
+        }
+        const ordered = state.entries.slice().reverse();
+        let rowsXml = `<row r="1"><c r="A1" t="inlineStr"><is><t>Serial Number</t></is></c><c r="B1" t="inlineStr"><is><t>Mobile Number</t></is></c><c r="C1" t="inlineStr"><is><t>Date &amp; Time Added</t></is></c></row>`;
+
+        ordered.forEach((item, idx) => {
+          const r = idx + 2;
+          rowsXml += `<row r="${r}"><c r="A${r}"><v>${idx + 1}</v></c><c r="B${r}" t="inlineStr"><is><t>${escapeXml(item.mobile)}</t></is></c><c r="C${r}" t="inlineStr"><is><t>${escapeXml(item.timestamp)}</t></is></c></row>`;
+        });
+
+        const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <cols><col min="1" max="1" width="15" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/><col min="3" max="3" width="26" customWidth="1"/></cols>
+  <sheetData>${rowsXml}</sheetData>
+</worksheet>`;
+
+        const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets><sheet name="Mobile Numbers" sheetId="1" r:id="rId1"/></sheets>
+</workbook>`;
+
+        const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+</Types>`;
+
+        const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+
+        const wbRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+</Relationships>`;
+
+        const xlsxBlob = createZipStore([
+          { name: '[Content_Types].xml', content: contentTypesXml },
+          { name: '_rels/.rels', content: rootRelsXml },
+          { name: 'xl/workbook.xml', content: workbookXml },
+          { name: 'xl/_rels/workbook.xml.rels', content: wbRelsXml },
+          { name: 'xl/worksheets/sheet1.xml', content: sheetXml }
+        ]);
+
+        triggerDownload(xlsxBlob, 'Mobile_Numbers_Collection.xlsx');
+        setFeedback(`Exported ${ordered.length} number(s) to Mobile_Numbers_Collection.xlsx.`, 'success');
+      }
+
+      function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      // Event Listeners
+      el.btnMic.addEventListener('click', () => {
+        if (state.listening) stopListening();
+        else startListening();
+      });
+
+      el.langSelect.addEventListener('change', () => {
+        try { localStorage.setItem(LANG_STORAGE_KEY, el.langSelect.value); } catch (e) {}
+        if (state.listening) {
+          createAndStartRecognition();
+          setFeedback('Language switched to ' + el.langSelect.value + '.', '');
+        } else {
+          setFeedback('Language switched to ' + el.langSelect.value + '.', '');
+        }
+      });
+
+      el.btnSoundToggle.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        el.soundIcon.textContent = state.soundEnabled ? '🔊' : '🔇';
+        el.soundLabel.textContent = state.soundEnabled ? 'Sound On' : 'Muted';
+      });
+
+      el.btnClearInput.addEventListener('click', () => {
+        state.currentDigits = '';
+        state.interimDigits = '';
+        state.consumedDigitsInIndex += state.lastInterimDigitsInActive;
+        state.lastInterimDigitsInActive = 0;
+        state.pendingRepeat = 1;
+        renderDigits();
+        el.transcriptLine.textContent = 'Current input cleared. Ready to listen.';
+        setFeedback('Current input cleared.', '');
+      });
+
+      el.btnUndo.addEventListener('click', () => {
+        if (state.entries.length === 0) return;
+        const removed = state.entries.shift();
+        state.lastSavedNumber = state.entries.length > 0 ? state.entries[0].mobile : '';
+        saveStorage();
+        renderList();
+        setFeedback(`Removed last saved number: ${removed.mobile}.`, 'warn');
+      });
+
+      el.numbersTableBody.addEventListener('change', (e) => {
+        const input = e.target.closest('input[data-edit-id]');
+        if (!input) return;
+        const id = input.getAttribute('data-edit-id');
+        const cleaned = input.value.replace(/\D/g, '');
+        const entry = state.entries.find(item => item.id === id);
+        if (!entry) return;
+        if (!isValidIndianMobile(cleaned)) {
+          input.value = entry.mobile;
+          playTone('error');
+          setFeedback('Invalid edit: mobile number must be 10 digits starting with 6, 7, 8, or 9.', 'error');
+          return;
+        }
+        if (state.entries.some(item => item.id !== id && item.mobile === cleaned)) {
+          input.value = entry.mobile;
+          playTone('error');
+          setFeedback(`Duplicate Number: ${cleaned} is already in your list.`, 'warn');
+          return;
+        }
+        entry.mobile = cleaned;
+        state.lastSavedNumber = state.entries[0].mobile;
+        saveStorage();
+        renderList();
+        playTone('success');
+        setFeedback(`Updated number to ${cleaned}.`, 'success');
+      });
+
+      el.numbersTableBody.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-del-id]');
+        if (!btn) return;
+        const id = btn.getAttribute('data-del-id');
+        const target = state.entries.find(item => item.id === id);
+        state.entries = state.entries.filter(item => item.id !== id);
+        state.lastSavedNumber = state.entries.length > 0 ? state.entries[0].mobile : '';
+        saveStorage();
+        renderList();
+        if (target) {
+          setFeedback(`Deleted ${target.mobile}.`, 'warn');
+        }
+      });
+
+      el.btnClearAll.addEventListener('click', () => {
+        if (state.entries.length === 0) return;
+        el.clearModal.classList.add('open');
+      });
+
+      el.btnCancelClear.addEventListener('click', () => {
+        el.clearModal.classList.remove('open');
+      });
+
+      el.btnConfirmClear.addEventListener('click', () => {
+        state.entries = [];
+        state.lastSavedNumber = '';
+        saveStorage();
+        renderList();
+        el.clearModal.classList.remove('open');
+        setFeedback('All saved numbers cleared.', 'warn');
+      });
+
+      function copyAllNumbers() {
+        if (state.entries.length === 0) {
+          setFeedback('Cannot copy: no mobile numbers have been saved yet.', 'error');
+          return;
+        }
+        const text = state.entries.slice().reverse().map(e => e.mobile).join('\n');
+        const onSuccess = () => {
+          playTone('success');
+          setFeedback(`Copied ${state.entries.length} number(s) to clipboard.`, 'success');
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(onSuccess).catch(() => fallbackCopy(text, onSuccess));
+        } else {
+          fallbackCopy(text, onSuccess);
+        }
+      }
+
+      function fallbackCopy(text, onSuccess) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          onSuccess();
+        } catch (err) {
+          setFeedback('Copy failed. Please use Export to Excel instead.', 'error');
+        }
+        ta.remove();
+      }
+
+      el.searchInput.addEventListener('input', renderList);
+      el.btnCopyAll.addEventListener('click', copyAllNumbers);
+      el.btnExportCsv.addEventListener('click', exportCsv);
+      el.btnExportXlsx.addEventListener('click', exportXlsx);
+
+      // Init
+      loadStorage();
+      renderDigits();
+      renderList();
+
+      if (!SpeechRecognitionAPI) {
+        setFeedback('SpeechRecognition is not supported in this browser. Please open this app in Google Chrome.', 'error');
+      }
+    })();
+  </script>
+</body>
+</html>
