@@ -311,6 +311,53 @@
       50% { opacity: 0.3; }
     }
 
+    /* Manual Number Entry */
+    .manual-entry {
+      margin: 4px 0 14px;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface-soft);
+    }
+
+    .manual-entry label {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .manual-entry-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .manual-entry-row input {
+      min-width: 0;
+      flex: 1;
+      height: 42px;
+      padding: 0 12px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: #fff;
+      color: var(--text);
+      font: 600 1rem ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      letter-spacing: 0.04em;
+      outline: none;
+    }
+
+    .manual-entry-row input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+    }
+
+    .manual-entry-hint {
+      margin-top: 7px;
+      color: var(--text-muted);
+      font-size: 0.72rem;
+    }
+
     /* 10-Digit Live Display */
     .digit-panel {
       background: var(--surface-soft);
@@ -761,6 +808,17 @@
             </div>
           </div>
 
+          <!-- Manual Number Entry -->
+          <div class="manual-entry">
+            <label for="manualNumber">Or type mobile number</label>
+            <div class="manual-entry-row">
+              <input id="manualNumber" type="tel" inputmode="numeric" autocomplete="tel-national"
+                maxlength="10" placeholder="Enter 10-digit mobile number" aria-label="Enter 10-digit mobile number" />
+              <button id="btnAddManual" type="button" class="btn btn-primary">Add</button>
+            </div>
+            <p class="manual-entry-hint">You can type the number and tap Add. Voice input also works as before.</p>
+          </div>
+
           <!-- Recognized 10-Digit Slots -->
           <div class="digit-panel">
             <div class="digit-panel-header">
@@ -916,6 +974,8 @@
         transcriptLine: document.getElementById('transcriptLine'),
         feedbackBanner: document.getElementById('feedbackBanner'),
         feedbackText: document.getElementById('feedbackText'),
+        manualNumber: document.getElementById('manualNumber'),
+        btnAddManual: document.getElementById('btnAddManual'),
         btnClearInput: document.getElementById('btnClearInput'),
         btnUndo: document.getElementById('btnUndo'),
         listHeaderCount: document.getElementById('listHeaderCount'),
@@ -1841,6 +1901,43 @@
         state.soundEnabled = !state.soundEnabled;
         el.soundIcon.textContent = state.soundEnabled ? '🔊' : '🔇';
         el.soundLabel.textContent = state.soundEnabled ? 'Sound On' : 'Muted';
+      });
+
+      function addManualNumber() {
+        const candidate = el.manualNumber.value.replace(/\\D/g, '');
+        el.manualNumber.value = candidate;
+        if (candidate.length !== 10) {
+          playTone('error');
+          setFeedback(`Please enter all 10 digits. Current count: ${candidate.length}/10.`, 'error');
+          el.manualNumber.focus();
+          return;
+        }
+        if (!isValidIndianMobile(candidate)) {
+          playTone('error');
+          setFeedback('Invalid number: Indian mobile numbers must start with 6, 7, 8, or 9.', 'error');
+          el.manualNumber.focus();
+          return;
+        }
+        const beforeCount = state.entries.length;
+        commitTenDigitCandidate(candidate);
+        resetCurrentInput(true);
+        if (state.entries.length > beforeCount) {
+          el.manualNumber.value = '';
+        } else {
+          el.manualNumber.select();
+        }
+      }
+
+      el.manualNumber.addEventListener('input', () => {
+        const cleaned = el.manualNumber.value.replace(/\\D/g, '').slice(0, 10);
+        if (el.manualNumber.value !== cleaned) el.manualNumber.value = cleaned;
+      });
+      el.btnAddManual.addEventListener('click', addManualNumber);
+      el.manualNumber.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          addManualNumber();
+        }
       });
 
       el.btnClearInput.addEventListener('click', () => {
