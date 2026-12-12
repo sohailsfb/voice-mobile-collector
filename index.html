@@ -853,6 +853,8 @@
     <!-- Browser Compatibility Note -->
     <footer class="info-note">
       <strong>Browser Note:</strong> Speech recognition requires <strong>Google Chrome</strong> (Android or Desktop) and an active internet connection. Microphone access requires opening this file over <strong>HTTPS</strong> or <strong>localhost</strong>.
+      <br />
+      <strong>Data Storage:</strong> Numbers are saved in this browser on this device only; they do not automatically sync to another phone or PC. Export to Excel regularly and avoid clearing this site's browser data if you need to keep your collection.
     </footer>
   </div>
 
@@ -879,9 +881,10 @@
         entries: [],
         currentDigits: '',
         interimDigits: '',
-        activeConsumedIndex: 0,
-        consumedDigitsInIndex: 0,
-        lastInterimDigitsInActive: 0,
+        // Web Speech result indexes restart with every Recognition instance.
+        sessionFinalCursor: 0,
+        ignoredResultIndexes: new Set(),
+        activeInterimIndexes: [],
         pendingRepeat: 1,
         listening: false,
         userStopped: true,
@@ -889,7 +892,7 @@
         soundEnabled: true,
         audioCtx: null,
         lastSavedNumber: '',
-        lastVoiceCmdAt: 0
+        storageAvailable: true
       };
 
       const el = {
@@ -961,13 +964,19 @@
       const DOUBLE_WORDS = new Set(['double', 'doble', 'dabal', 'डबल', 'दबल']);
       const TRIPLE_WORDS = new Set(['triple', 'tripple', 'tripal', 'treple', 'ट्रिपल', 'त्रिपल']);
 
-      // Extract digits strictly digit-by-digit (with Double/Triple multiplier support)
-      function extractSpokenDigits(transcript, initialRepeat) {
-        let repeat = initialRepeat || 1;
+      // Parse digit-by-digit. The caller owns repeat state so interim previews
+      // can use a copy without mutating the confirmed parser state.
+      function extractSpokenDigits(transcript, initialRepeat = 1) {
+        let repeat = initialRepeat === 2 || initialRepeat === 3 ? initialRepeat : 1;
         if (!transcript) return { digits: '', trailingRepeat: repeat };
-        const normalized = normalizeDevanagariDigits(transcript.toLowerCase())
-          .replace(/[,।.!?'"()\-_/]+/g, ' ');
-        const tokens = normalized.trim().split(/\s+/);
+
+        const normalized = normalizeDevanagariDigits(String(transcript).toLowerCase())
+          .replace(/[,।.!?'"()\-_/]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (!normalized) return { digits: '', trailingRepeat: repeat };
+
+        const tokens = normalized.split(' ');
         let result = '';
 
         for (const token of tokens) {
@@ -981,17 +990,16 @@
             continue;
           }
 
-          if (Object.prototype.hasOwnProperty.call(WORD_TO_DIGIT, token)) {
-            result += WORD_TO_DIGIT[token].repeat(repeat);
-            repeat = 1;
-          } else if (/^\d+$/.test(token)) {
-            if (repeat > 1 && token.length === 1) {
-              result += token.repeat(repeat);
-            } else {
-              result += token;
-            }
-            repeat = 1;
+          let digit = Object.prototype.hasOwnProperty.call(WORD_TO_DIGIT, token)
+            ? WORD_TO_DIGIT[token]
+            : (/^\d+$/.test(token) ? token : '');
+
+          if (digit) {
+            // Double/Triple applies to the next spoken digit token. A multi-digit
+            // numeric token is already explicit and is not repeated as a block.
+            result += repeat > 1 && digit.length === 1 ? digit.repeat(repeat) : digit;            repeat = 1;
           } else {
+            // Unknown words break a pending multiplier, avoiding accidental carry.
             repeat = 1;
           }
         }
@@ -1062,14 +1070,24 @@
           const raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
             const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) state.entries = parsed;
+            if (Array.isArray(parsed)) {
+              state.entries = parsed.filter(item =>
+                item && typeof item.id === 'string' &&
+                typeof item.mobile === 'string' && isValidIndianMobile(item.mobile)
+              ).map(item => ({
+                id: item.id,
+                mobile: item.mobile,
+                timestamp: typeof item.timestamp === 'string' ? item.timestamp : ''
+              }));
+            }
           }
           const savedLang = localStorage.getItem(LANG_STORAGE_KEY);
           if (savedLang === 'en-IN' || savedLang === 'hi-IN') {
             el.langSelect.value = savedLang;
           }
+          state.storageAvailable = true;
         } catch (err) {
-          // Storage unavailable
+          state.storageAvailable = false;
         }
         if (state.entries.length > 0) {
           state.lastSavedNumber = state.entries[0].mobile;
@@ -1079,8 +1097,11 @@
       function saveStorage() {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state.entries));
+          state.storageAvailable = true;
+          return true;
         } catch (err) {
-          // Ignore quota/sandbox error
+          state.storageAvailable = false;
+          return false;
         }
       }
 
@@ -1144,11 +1165,11 @@
           tr.innerHTML = `
             <td style="color: var(--text-muted); font-weight: 600;">${serial}</td>
             <td class="num-cell">
-              <input type="tel" inputmode="numeric" maxlength="10" class="num-edit-input" data-edit-id="${entry.id}" value="${entry.mobile}" aria-label="Edit ${entry.mobile}" />
+              <input type="tel" inputmode="numeric" maxlength="10" class="num-edit-input" data-edit-id="${escapeHtml(entry.id)}" value="${escapeHtml(entry.mobile)}" aria-label="Edit ${escapeHtml(entry.mobile)}" />
             </td>
-            <td class="time-cell">${entry.timestamp}</td>
+            <td class="time-cell">${escapeHtml(entry.timestamp)}</td>
             <td style="text-align: right;">
-              <button type="button" class="del-btn" data-del-id="${entry.id}" title="Delete number" aria-label="Delete ${entry.mobile}">
+              <button type="button" class="del-btn" data-del-id="${escapeHtml(entry.id)}" title="Delete number" aria-label="Delete ${escapeHtml(entry.mobile)}">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
                 </svg>
@@ -1204,13 +1225,18 @@
         };
         state.entries.unshift(entry);
         state.lastSavedNumber = candidate;
-        saveStorage();
+        const persisted = saveStorage();
         state.currentDigits = '';
         state.interimDigits = '';
+        state.activeInterimIndexes = [];
         renderDigits();
         renderList();
         playTone('success');
-        setFeedback(`Saved: ${candidate}. Ready for next number.`, 'success');
+        if (persisted) {
+          setFeedback(`Saved: ${candidate}. Ready for next number.`, 'success');
+        } else {
+          setFeedback(`Saved for this session: ${candidate}. Browser storage failed; export your numbers now or they may be lost after refresh.`, 'warn');
+        }
         return true;
       }
 
@@ -1231,6 +1257,72 @@
           el.micStage.classList.remove('listening');
           el.micBtnLabel.textContent = 'Start';
           el.listeningStatusText.textContent = 'Tap microphone to start listening';
+        }
+      }
+
+      function resetCurrentInput(discardActiveInterim = false) {
+        if (discardActiveInterim && state.activeInterimIndexes.length) {
+          for (const index of state.activeInterimIndexes) {
+            state.ignoredResultIndexes.add(index);
+          }
+          // Skip those provisional results even if Chrome never finalizes them.
+          state.sessionFinalCursor = Math.max(
+            state.sessionFinalCursor,
+            Math.max(...state.activeInterimIndexes) + 1
+          );
+        }
+        state.currentDigits = '';
+        state.interimDigits = '';
+        state.pendingRepeat = 1;
+        state.activeInterimIndexes = [];
+        renderDigits();
+      }
+
+      function undoLastSaved(sourceLabel = 'Undo') {
+        if (state.entries.length === 0) {
+          setFeedback(`${sourceLabel}: list is already empty.`, 'warn');
+          return;
+        }
+        const removed = state.entries.shift();
+        state.lastSavedNumber = state.entries.length > 0 ? state.entries[0].mobile : '';
+        const persisted = saveStorage();
+        renderList();
+        playTone('error');
+        setFeedback(
+          persisted
+            ? `${sourceLabel}: removed ${removed.mobile}.`
+            : `${sourceLabel}: removed ${removed.mobile} in this session only; storage failed, so refresh may restore it.`,
+          persisted ? 'warn' : 'error'
+        );
+      }
+
+      function processFinalTranscript(fullText) {
+        const command = detectVoiceCommand(fullText);
+        if (command === 'clear') {
+          resetCurrentInput(false);
+          playTone('error');
+          setFeedback('Voice command "Clear": current input and Double/Triple modifier cleared.', 'warn');
+          return;
+        }
+        if (command === 'undo') {
+          undoLastSaved('Voice command "Undo"');
+          return;
+        }
+
+        const parsed = extractSpokenDigits(fullText, state.pendingRepeat);
+        state.pendingRepeat = parsed.trailingRepeat;
+        if (!parsed.digits) return;
+
+        const candidate = state.currentDigits + parsed.digits;
+        if (candidate.length === 10) {
+          commitTenDigitCandidate(candidate);
+          state.pendingRepeat = 1;
+        } else if (candidate.length > 10) {
+          playTone('error');
+          setFeedback(`More than 10 confirmed digits detected (${candidate.length}: ${candidate}). Not saved. Clear the input and speak one 10-digit number.`, 'error');
+          resetCurrentInput(false);
+        } else {
+          state.currentDigits = candidate;
         }
       }
 
@@ -1259,11 +1351,13 @@
             try { state.recognition.abort(); } catch (e) {}
           }
 
-          state.activeConsumedIndex = 0;
-          state.consumedDigitsInIndex = 0;
-          state.lastInterimDigitsInActive = 0;
-          state.pendingRepeat = 1;
+          // A new SpeechRecognition object starts its own result indexes at zero.
+          // Keep confirmed digits and pending Double/Triple state across restarts.
+          state.sessionFinalCursor = 0;
+          state.ignoredResultIndexes = new Set();
+          state.activeInterimIndexes = [];
           state.interimDigits = '';
+          renderDigits();
 
           const recognition = new SpeechRecognitionAPI();
           recognition.lang = el.langSelect.value;
@@ -1279,90 +1373,59 @@
           };
 
           recognition.onresult = (event) => {
-            let liveInterim = '';
-            let liveTranscriptParts = [];
-            const startIdx = Math.max(state.activeConsumedIndex, event.resultIndex);
-            let activeInterimCount = 0;
+            const results = event.results || [];
 
-            for (let i = startIdx; i < event.results.length; i++) {
-              const res = event.results[i];
-              const fullText = (res[0] && res[0].transcript) ? res[0].transcript : '';
-              const cmd = res.isFinal ? detectVoiceCommand(fullText) : null;
-              if (cmd && Date.now() - state.lastVoiceCmdAt > 1200) {
-                state.lastVoiceCmdAt = Date.now();
-                state.activeConsumedIndex = i + 1;
-                state.consumedDigitsInIndex = 0;
-                activeInterimCount = 0;
-                if (cmd === 'clear') {
-                  state.currentDigits = '';
-                  state.interimDigits = '';
-                  renderDigits();
-                  playTone('error');
-                  setFeedback('Voice command "Clear": current input cleared.', 'warn');
-                } else if (cmd === 'undo') {
-                  if (state.entries.length > 0) {
-                    const removed = state.entries.shift();
-                    state.lastSavedNumber = state.entries.length > 0 ? state.entries[0].mobile : '';
-                    saveStorage();
-                    renderList();
-                    playTone('error');
-                    setFeedback(`Voice command "Undo": removed ${removed.mobile}.`, 'warn');
-                  } else {
-                    setFeedback('Voice command "Undo": list is already empty.', 'warn');
-                  }
-                }
+            // Final results are immutable. Process each final result exactly once,
+            // in order. Interim results are preview-only and are never saved.
+            while (state.sessionFinalCursor < results.length && results[state.sessionFinalCursor].isFinal) {
+              const index = state.sessionFinalCursor;
+              const result = results[index];
+              state.sessionFinalCursor += 1;
+
+              if (state.ignoredResultIndexes.has(index)) {
+                state.ignoredResultIndexes.delete(index);
                 continue;
               }
-              const parsed = extractSpokenDigits(fullText, state.pendingRepeat);
-              const allDigits = parsed.digits;
-              const unconsumedDigits = (i === state.activeConsumedIndex)
-                ? allDigits.slice(state.consumedDigitsInIndex)
-                : allDigits;
 
-              if (res.isFinal) {
-                state.pendingRepeat = parsed.trailingRepeat;
-                if (unconsumedDigits) {
-                  const combined = state.currentDigits + unconsumedDigits;
-                  if (combined.length >= 10) {
-                    commitTenDigitCandidate(combined);
-                    state.pendingRepeat = 1;
-                  } else {
-                    state.currentDigits = combined;
-                  }
-                }
-                state.activeConsumedIndex = i + 1;
-                state.consumedDigitsInIndex = 0;
-                activeInterimCount = 0;
-              } else {
-                liveInterim += unconsumedDigits;
-                if (fullText.trim()) liveTranscriptParts.push(fullText.trim());
-
-                const totalLive = state.currentDigits + liveInterim;
-                if (totalLive.length >= 10) {
-                  // Instant auto-save without waiting for speech pause
-                  commitTenDigitCandidate(totalLive);
-                  state.pendingRepeat = 1;
-                  state.activeConsumedIndex = i;
-                  state.consumedDigitsInIndex = allDigits.length;
-                  liveInterim = '';
-                  activeInterimCount = 0;
-                } else if (i === state.activeConsumedIndex) {
-                  activeInterimCount = unconsumedDigits.length;
-                }
-              }
+              const transcript = result[0] && result[0].transcript ? result[0].transcript : '';
+              if (transcript.trim()) processFinalTranscript(transcript);
             }
 
-            state.lastInterimDigitsInActive = activeInterimCount;
-            state.interimDigits = liveInterim;
+            // Rebuild the live preview from unfinalized result segments using a
+            // COPY of pendingRepeat. This keeps "triple" alive across interim
+            // segments without consuming or committing any provisional digits.
+            let previewDigits = '';
+            let previewRepeat = state.pendingRepeat;
+            const previewIndexes = [];
+            const transcriptParts = [];
+
+            for (let i = state.sessionFinalCursor; i < results.length; i++) {
+              if (state.ignoredResultIndexes.has(i)) continue;
+              const result = results[i];
+              if (result.isFinal) continue;
+              const transcript = result[0] && result[0].transcript ? result[0].transcript : '';
+              if (!transcript.trim()) continue;
+
+              const parsed = extractSpokenDigits(transcript, previewRepeat);
+              previewDigits += parsed.digits;
+              previewRepeat = parsed.trailingRepeat;
+              previewIndexes.push(i);
+              transcriptParts.push(transcript.trim());
+            }
+
+            state.activeInterimIndexes = previewIndexes;
+            state.interimDigits = previewDigits;
             renderDigits();
 
             const liveCount = (state.currentDigits + state.interimDigits).length;
             if (liveCount > 0 && liveCount < 10) {
-              setFeedback(`Live: ${liveCount} of 10 digits...`, '');
+              setFeedback(`Live preview: ${liveCount} of 10 digits. Waiting for speech confirmation...`, '');
+            } else if (liveCount >= 10) {
+              setFeedback('10 or more digits detected in the live preview. Waiting for Chrome to confirm the speech before saving.', 'warn');
             }
 
-            if (liveTranscriptParts.length > 0) {
-              el.transcriptLine.innerHTML = `Live: "<strong>${escapeHtml(liveTranscriptParts.join(' '))}</strong>"`;
+            if (transcriptParts.length > 0) {
+              el.transcriptLine.innerHTML = `Live: "<strong>${escapeHtml(transcriptParts.join(' '))}</strong>"`;
             }
           };
 
@@ -1389,7 +1452,8 @@
 
           recognition.onend = () => {
             if (!state.userStopped) {
-              // Continuous collection: automatically restart recognition
+              // Continuous collection: restart recognition without losing a
+              // confirmed trailing Double/Triple modifier or confirmed digits.
               setTimeout(() => {
                 if (!state.userStopped) createAndStartRecognition();
               }, 250);
@@ -1413,10 +1477,11 @@
           try { state.recognition.stop(); } catch (e) {}
         }
         updateListeningUI(false);
-        if (state.currentDigits.length > 0 && state.currentDigits.length < 10) {
-          setFeedback(`Incomplete number (${state.currentDigits.length} digits: ${state.currentDigits}). Speak remaining digits or clear input.`, 'warn');
+        const partial = state.currentDigits + state.interimDigits;
+        if (partial.length > 0 && partial.length < 10) {
+          setFeedback(`Incomplete number (${partial.length} visible digits: ${partial}). Only confirmed digits are retained. Restart listening or clear input.`, 'warn');
         } else {
-          setFeedback('Microphone stopped. Saved numbers are safe.', '');
+          setFeedback('Microphone stopped. Confirmed saved numbers are safe; unconfirmed live preview was not saved.', '');
         }
       }
 
@@ -1620,24 +1685,12 @@
       });
 
       el.btnClearInput.addEventListener('click', () => {
-        state.currentDigits = '';
-        state.interimDigits = '';
-        state.consumedDigitsInIndex += state.lastInterimDigitsInActive;
-        state.lastInterimDigitsInActive = 0;
-        state.pendingRepeat = 1;
-        renderDigits();
+        resetCurrentInput(true);
         el.transcriptLine.textContent = 'Current input cleared. Ready to listen.';
-        setFeedback('Current input cleared.', '');
+        setFeedback('Current input and pending Double/Triple modifier cleared.', '');
       });
 
-      el.btnUndo.addEventListener('click', () => {
-        if (state.entries.length === 0) return;
-        const removed = state.entries.shift();
-        state.lastSavedNumber = state.entries.length > 0 ? state.entries[0].mobile : '';
-        saveStorage();
-        renderList();
-        setFeedback(`Removed last saved number: ${removed.mobile}.`, 'warn');
-      });
+      el.btnUndo.addEventListener('click', () => undoLastSaved('Undo last saved'));
 
       el.numbersTableBody.addEventListener('change', (e) => {
         const input = e.target.closest('input[data-edit-id]');
@@ -1660,10 +1713,15 @@
         }
         entry.mobile = cleaned;
         state.lastSavedNumber = state.entries[0].mobile;
-        saveStorage();
+        const persisted = saveStorage();
         renderList();
         playTone('success');
-        setFeedback(`Updated number to ${cleaned}.`, 'success');
+        setFeedback(
+          persisted
+            ? `Updated number to ${cleaned}.`
+            : `Updated number to ${cleaned} in this session only; storage failed, so refresh may undo this change. Export your list now.`,
+          persisted ? 'success' : 'warn'
+        );
       });
 
       el.numbersTableBody.addEventListener('click', (e) => {
@@ -1673,10 +1731,15 @@
         const target = state.entries.find(item => item.id === id);
         state.entries = state.entries.filter(item => item.id !== id);
         state.lastSavedNumber = state.entries.length > 0 ? state.entries[0].mobile : '';
-        saveStorage();
+        const persisted = saveStorage();
         renderList();
         if (target) {
-          setFeedback(`Deleted ${target.mobile}.`, 'warn');
+          setFeedback(
+            persisted
+              ? `Deleted ${target.mobile}.`
+              : `Deleted ${target.mobile} in this session only; storage failed, so refresh may restore it.`,
+            persisted ? 'warn' : 'error'
+          );
         }
       });
 
@@ -1692,10 +1755,15 @@
       el.btnConfirmClear.addEventListener('click', () => {
         state.entries = [];
         state.lastSavedNumber = '';
-        saveStorage();
+        const persisted = saveStorage();
         renderList();
         el.clearModal.classList.remove('open');
-        setFeedback('All saved numbers cleared.', 'warn');
+        setFeedback(
+          persisted
+            ? 'All saved numbers cleared.'
+            : 'Numbers cleared in this session only; browser storage failed, so old numbers may return after refresh.',
+          persisted ? 'warn' : 'error'
+        );
       });
 
       function copyAllNumbers() {
@@ -1722,13 +1790,15 @@
         ta.style.opacity = '0';
         document.body.appendChild(ta);
         ta.select();
+        let copied = false;
         try {
-          document.execCommand('copy');
-          onSuccess();
+          copied = document.execCommand('copy') === true;
         } catch (err) {
-          setFeedback('Copy failed. Please use Export to Excel instead.', 'error');
+          copied = false;
         }
         ta.remove();
+        if (copied) onSuccess();
+        else setFeedback('Copy failed. Please use Export to Excel instead.', 'error');
       }
 
       el.searchInput.addEventListener('input', renderList);
@@ -1743,6 +1813,8 @@
 
       if (!SpeechRecognitionAPI) {
         setFeedback('SpeechRecognition is not supported in this browser. Please open this app in Google Chrome.', 'error');
+      } else if (!state.storageAvailable) {
+        setFeedback('Browser storage is unavailable. Numbers may not survive a refresh; export your collection regularly.', 'warn');
       }
     })();
   </script>
